@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Expense Tracker Pro",
+    "slug": "iphone-expense-agent",
+    "version": "3.21.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "owner": "expense_tracker.app",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0B16"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.expensetracker.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0A0B16"
+      },
+      "package": "com.expensetracker.app",
+      "versionCode": 42,
+      "permissions": ["READ_SMS"]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "95da8ac7-faac-4908-a340-e354b457b339"
+      }
+    },
+    "plugins": []
+  }
+}

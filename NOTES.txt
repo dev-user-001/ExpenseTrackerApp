@@ -1,0 +1,61 @@
+EXPENSE TRACKER PRO
+====================
+
+A personal expense tracking app for Android, built with React Native (Expo).
+Everything runs locally on the device — no account, no cloud sync, no
+internet required for day-to-day use.
+
+WHAT IT DOES
+------------
+- Log expenses manually: amount, category, date, payment method, note
+- Auto-detect spends from bank SMS (UPI/card alerts) and let you review
+  and accept/reject them before they're added
+- Learn merchant -> category mapping over time so repeat spends
+  auto-categorize themselves
+- Track income separately from expenses
+- Set per-category monthly budgets and get warned when you're close
+- Recurring expenses (rent, subscriptions, etc.) auto-added each cycle
+- Credit card tracking: due dates, bill amounts, payment reminders
+- Trip mode: track spending for a specific trip separately from your
+  regular budget
+- Dashboard with spending charts by category and time period
+  (daily / weekly / monthly / custom range)
+- Multi-currency support
+- Dark / light / system theme
+- All data stored locally in SQLite on the device
+
+TECH STACK
+----------
+- React Native + Expo (SDK 52)
+- SQLite for local storage
+- React Navigation (stack + bottom tabs)
+- react-native-get-sms-android for SMS reading (Android only)
+- react-native-svg for charts
+- AsyncStorage for settings
+
+SCREENS
+-------
+Home, Dashboard, Expenses, Add Expense, Income, Credit Cards,
+Add Credit Card, Trips, Trip Detail, SMS Review, Merchant Categories,
+Settings, Onboarding
+
+RUNNING IT LOCALLY
+-------------------
+  npm install
+  npx expo start
+
+BUILDING AN ANDROID APK
+------------------------
+Via EAS:
+  eas build --platform android --profile preview
+
+Or locally with Gradle (no EAS account needed):
+  cd android
+  ./gradlew assembleRelease
+  (output: android/app/build/outputs/apk/release/app-release.apk)
+
+PERMISSIONS
+-----------
+Camera and gallery access for receipts, SMS read access for the
+auto-detect feature (optional — the app works fully without granting it,
+you just add expenses manually instead).

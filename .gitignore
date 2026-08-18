@@ -1,0 +1,7 @@
+node_modules/
+.expo/
+builds/
+*.apk
+*.aab
+*.log
+.DS_Store
