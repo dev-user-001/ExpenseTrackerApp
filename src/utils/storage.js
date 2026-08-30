@@ -399,8 +399,11 @@ const DEFAULT_SETTINGS = {
   userName: '',
   monthlyBudget: 0,
   incomeTabEnabled: false,
-  themeMode: 'dark',
+  themeMode: 'light',
   smsAutoDetect: true,
+  useAiSmsParsing: false,
+  geminiApiKey: '',
+  openrouterApiKey: '',
 };
 
 export async function getSettings() {

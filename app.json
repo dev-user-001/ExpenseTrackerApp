@@ -2,7 +2,7 @@
   "expo": {
     "name": "Expense Tracker Pro",
     "slug": "iphone-expense-agent",
-    "version": "3.21.0",
+    "version": "3.25.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -25,7 +25,7 @@
         "backgroundColor": "#0A0B16"
       },
       "package": "com.expensetracker.app",
-      "versionCode": 42,
+      "versionCode": 47,
       "permissions": ["READ_SMS"]
     },
     "web": {

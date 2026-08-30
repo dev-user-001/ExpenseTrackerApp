@@ -2,42 +2,51 @@ EXPENSE TRACKER PRO
 ====================
 
 A personal expense tracking app for Android, built with React Native (Expo).
-Everything runs locally on the device — no account, no cloud sync, no
-internet required for day-to-day use.
+Everything runs locally on the device — no account, no cloud sync required
+for day-to-day use.
 
 WHAT IT DOES
 ------------
 - Log expenses manually: amount, category, date, payment method, note
 - Auto-detect spends from bank SMS (UPI/card alerts) and let you review
-  and accept/reject them before they're added
+  and accept/reject them before they're added — offline, regex-based,
+  covers HDFC, SBI, ICICI, Axis, Kotak, PNB, Union Bank, IndusInd, and
+  Amazon Pay wallet debits, plus a generic fallback for other banks
+- Optional AI-assisted SMS parsing: calls Gemini and/or OpenRouter
+  directly from the phone using your own API key (entered once, stored
+  only on-device) for messages the offline parser can't confidently
+  read. Strictly additive — the offline parser is always the fallback,
+  online or not.
 - Learn merchant -> category mapping over time so repeat spends
   auto-categorize themselves
 - Track income separately from expenses
 - Set per-category monthly budgets and get warned when you're close
 - Recurring expenses (rent, subscriptions, etc.) auto-added each cycle
 - Credit card tracking: due dates, bill amounts, payment reminders
-- Trip mode: track spending for a specific trip separately from your
-  regular budget
 - Dashboard with spending charts by category and time period
   (daily / weekly / monthly / custom range)
 - Multi-currency support
-- Dark / light / system theme
-- All data stored locally in SQLite on the device
+- Dark / light / system theme (light is the default look)
+- Encrypted backup export/import (optional passphrase)
+- All data stored locally on the device; Settings autosaves every
+  change immediately, no manual "Save" step
 
 TECH STACK
 ----------
-- React Native + Expo (SDK 52)
-- SQLite for local storage
+- React Native + Expo
+- AsyncStorage for all local persistence (expenses, settings, pending
+  SMS review queue, merchant-category learning, etc.)
 - React Navigation (stack + bottom tabs)
 - react-native-get-sms-android for SMS reading (Android only)
-- react-native-svg for charts
-- AsyncStorage for settings
+- react-native-svg / chart-kit for charts
+- Google Gemini + OpenRouter APIs for optional AI-assisted SMS parsing
+  (user-supplied API keys, called directly from the client — no
+  backend/middleman server)
 
 SCREENS
 -------
 Home, Dashboard, Expenses, Add Expense, Income, Credit Cards,
-Add Credit Card, Trips, Trip Detail, SMS Review, Merchant Categories,
-Settings, Onboarding
+Add Credit Card, SMS Review, Merchant Categories, Settings, Onboarding
 
 RUNNING IT LOCALLY
 -------------------

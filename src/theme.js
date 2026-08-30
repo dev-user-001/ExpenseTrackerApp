@@ -1,43 +1,44 @@
 // theme.js — Color palette, categories, card gradients, and shared helpers
 //
-// Bold/vibrant direction: higher-saturation primary/accent/functional colors
-// than the old muted palette, plus GRADIENTS (per theme mode) for hero
-// surfaces — budget card, primary CTAs, FABs. Everyday chrome (filter chips,
-// calendar cells, tab bars) stays solid-color on purpose; it just inherits
-// the punchier `primary`/`accent` below, since a gradient on every small
-// control would read as noisy rather than bold. CATEGORIES/CARD_GRADIENTS
-// intentionally untouched — those are already validated for categorical
-// color-blind-safe separation (see the comment above CATEGORIES).
+// Clean/flat direction: a neutral flat blue primary (not indigo/violet) on a
+// light, neutral-gray surface by default — softer and less "dark app" than
+// the previous bold-gradient reskin. Dark mode stays available (toggle in
+// Settings) with a matching, less purple-saturated version of the same
+// palette. GRADIENTS (per theme mode) are for hero surfaces — budget card,
+// primary CTAs, FABs — everyday chrome (filter chips, calendar cells, tab
+// bars) stays solid-color. CATEGORIES/CARD_GRADIENTS intentionally
+// untouched — those are already validated for categorical color-blind-safe
+// separation (see the comment above CATEGORIES).
 
 export const DARK_COLORS = {
-  background: '#0A0B16',
-  card: '#141530',
-  primary: '#5B6EFF',
-  danger: '#FF4D6D',
-  success: '#2FE6A8',
-  warning: '#FFB454',
-  accent: '#C264FF',
-  textPrimary: '#FFFFFF',
-  textSecondary: '#9AA3C7',
-  textMuted: '#4E5680',
-  border: '#242754',
-  surface: '#181A3A',
+  background: '#0B0E16',
+  card: '#151A26',
+  primary: '#3B82F6',
+  danger: '#F87171',
+  success: '#34D399',
+  warning: '#FBBF24',
+  accent: '#A78BFA',
+  textPrimary: '#F5F7FA',
+  textSecondary: '#A3ACC2',
+  textMuted: '#5B6478',
+  border: '#232A3A',
+  surface: '#1A2030',
   white: '#FFFFFF',
 };
 
 export const LIGHT_COLORS = {
-  background: '#F5F4FF',
+  background: '#F4F6FA',
   card: '#FFFFFF',
-  primary: '#4536E8',
-  danger: '#E11D48',
-  success: '#059669',
+  primary: '#2F6FED',
+  danger: '#E5484D',
+  success: '#12B76A',
   warning: '#F59E0B',
-  accent: '#9333EA',
-  textPrimary: '#100D2E',
-  textSecondary: '#4C5175',
-  textMuted: '#9CA1C7',
-  border: '#E2DFFB',
-  surface: '#EEECFF',
+  accent: '#8B5CF6',
+  textPrimary: '#111827',
+  textSecondary: '#5B6178',
+  textMuted: '#9AA1B4',
+  border: '#E4E7EE',
+  surface: '#EEF1F7',
   white: '#FFFFFF',
 };
 
@@ -45,17 +46,17 @@ export const LIGHT_COLORS = {
 // Keyed the same in both modes so callers can do `gradients.primary` without
 // branching on theme.
 export const DARK_GRADIENTS = {
-  primary: ['#6C63FF', '#3D5AFE'],
-  accent: ['#FF5DA2', '#FF8A5B'],
-  success: ['#2FE6A8', '#12B886'],
-  danger: ['#FF6B8B', '#E8305A'],
+  primary: ['#3B82F6', '#60A5FA'],
+  accent: ['#A78BFA', '#C4B5FD'],
+  success: ['#22C55E', '#34D399'],
+  danger: ['#F87171', '#FB7185'],
 };
 
 export const LIGHT_GRADIENTS = {
-  primary: ['#4F46E5', '#7C3AED'],
-  accent: ['#DB2777', '#EA580C'],
-  success: ['#059669', '#10B981'],
-  danger: ['#E11D48', '#F43F5E'],
+  primary: ['#2F6FED', '#4F8CFF'],
+  accent: ['#8B5CF6', '#C084FC'],
+  success: ['#12B76A', '#34D399'],
+  danger: ['#E5484D', '#F87171'],
 };
 
 // Colors validated with the dataviz skill's categorical checker (OKLab CVD +

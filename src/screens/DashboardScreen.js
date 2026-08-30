@@ -109,7 +109,7 @@ function StatCard({ field, expenses, allExpenses, cards, budget, allCategories, 
   };
 
   return (
-    <View style={[styles.statCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View style={[styles.statCard, { backgroundColor: colors.card }]}>
       <View style={[styles.statIconBox, { backgroundColor: colors.primary + '20' }]}>
         <MaterialIcons name={field.icon} size={18} color={colors.primary} />
       </View>
@@ -319,7 +319,7 @@ export default function DashboardScreen() {
         {chartConfigs.map(cfg => {
           const chartExpenses = applyChartFilter(filtered, cfg);
           return (
-            <View key={cfg.id} style={[styles.chartCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View key={cfg.id} style={[styles.chartCard, { backgroundColor: colors.card }]}>
               {/* Card header */}
               <View style={styles.chartCardHeader}>
                 <View style={{ flex: 1 }}>
@@ -378,7 +378,7 @@ export default function DashboardScreen() {
 
         {/* Summary row */}
         {filtered.length > 0 && (
-          <View style={[styles.summaryRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.summaryRow, { backgroundColor: colors.card }]}>
             {[
               { label: 'Total', value: formatCurrency(filtered.reduce((s, e) => s + parseFloat(e.amount || 0), 0)) },
               { label: 'Entries', value: `${filtered.length}` },
@@ -556,8 +556,10 @@ const makeStyles = (colors) => StyleSheet.create({
     paddingHorizontal: 12, gap: 8, marginBottom: 8,
   },
   statCard: {
-    width: '47%', borderRadius: 12, borderWidth: 1,
-    padding: 12, gap: 4,
+    width: '47%', borderRadius: 16,
+    padding: 14, gap: 4,
+    elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
   },
   statIconBox: {
     width: 32, height: 32, borderRadius: 8,
@@ -582,7 +584,9 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   addChartTxt: { fontSize: 13, fontWeight: '600' },
   chartCard: {
-    marginHorizontal: 16, marginBottom: 12, borderRadius: 14, borderWidth: 1, overflow: 'hidden',
+    marginHorizontal: 16, marginBottom: 14, borderRadius: 18, overflow: 'hidden',
+    elevation: 2, shadowColor: '#000', shadowOpacity: 0.08,
+    shadowOffset: { width: 0, height: 3 }, shadowRadius: 8,
   },
   chartCardHeader: {
     flexDirection: 'row', alignItems: 'flex-start',
@@ -622,7 +626,9 @@ const makeStyles = (colors) => StyleSheet.create({
   modalBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
   summaryRow: {
     flexDirection: 'row', marginHorizontal: 16, marginTop: 10,
-    borderRadius: 12, borderWidth: 1, overflow: 'hidden',
+    borderRadius: 16, overflow: 'hidden',
+    elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+    shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
   },
   summaryItem: { flex: 1, alignItems: 'center', paddingVertical: 12 },
   summaryValue: { fontSize: 16, fontWeight: '700' },

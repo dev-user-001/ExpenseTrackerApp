@@ -26,8 +26,6 @@ const SettingsScreen      = require('./src/screens/SettingsScreen').default;
 const AddExpenseScreen    = require('./src/screens/AddExpenseScreen').default;
 const AddCreditCardScreen = require('./src/screens/AddCreditCardScreen').default;
 const OnboardingScreen    = require('./src/screens/OnboardingScreen').default;
-const TripScreen          = require('./src/screens/TripScreen').default;
-const TripDetailScreen    = require('./src/screens/TripDetailScreen').default;
 const SMSReviewScreen     = require('./src/screens/SMSReviewScreen').default;
 const MerchantCategoriesScreen = require('./src/screens/MerchantCategoriesScreen').default;
 
@@ -115,16 +113,6 @@ function TabNavigator({ incomeTabEnabled, onSettingsChange }) {
           ),
         }}
       />
-      <Tab.Screen
-        name="Trips"
-        component={TripScreen}
-        options={{
-          tabBarLabel: 'Trips',
-          tabBarIcon: ({ focused, color, size }) => (
-            <TabIcon name="flight-takeoff" focused={focused} color={color} size={size} />
-          ),
-        }}
-      />
       {/* Income tab — always present in the navigator, visibility controlled by style */}
       <Tab.Screen
         name="Income"
@@ -182,11 +170,6 @@ function RootStack({ incomeTabEnabled, onSettingsChange }) {
         name="AddCreditCard"
         component={AddCreditCardScreen}
         options={{ presentation: 'modal' }}
-      />
-      <Stack.Screen
-        name="TripDetail"
-        component={TripDetailScreen}
-        options={{ animation: 'slide_from_right' }}
       />
       <Stack.Screen
         name="SMSReview"

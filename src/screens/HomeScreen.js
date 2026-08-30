@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  StatusBar, Animated, Easing, RefreshControl, Alert,
+  StatusBar, Animated, Easing, RefreshControl, Alert, AppState,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { MaterialIcons } from '@expo/vector-icons';
@@ -21,6 +21,16 @@ import { reclassifyPendingSMS, getPendingSMSExpenses } from '../utils/smsParser'
 // Same "due soon" threshold the Upcoming Card Dues section uses for its
 // warning color, so the popup and the list agree on what counts as urgent.
 const DUE_ALERT_THRESHOLD_DAYS = 3;
+
+// SMS-derived expenses often carry raw ALL-CAPS payee text as their note
+// (e.g. "VEERANARAYANA TI") — Title Case it for display only, without
+// touching manually-typed notes (which are left exactly as entered since
+// they won't match the all-caps check).
+function toDisplayCase(str) {
+  if (!str) return str;
+  if (str !== str.toUpperCase()) return str;
+  return str.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+}
 
 function getThisMonthRange() {
   const now = new Date();
@@ -104,28 +114,54 @@ export default function HomeScreen({ navigation }) {
     }
   }, []);
 
-  // Automatic SMS detection — scans the inbox for new bank spends once per
-  // app launch (not on every tab focus) so the user doesn't have to remember
-  // to hit "Scan SMS" in Settings, unless they've turned that off in
-  // Settings (smsAutoDetect). Pull-to-refresh below runs the same scan
-  // regardless of that setting, since pulling to refresh is an explicit ask.
+  // Automatic SMS detection — scans the inbox for new bank spends whenever
+  // the user actually opens/returns to the app, unless they've turned that
+  // off in Settings (smsAutoDetect). Pull-to-refresh below runs the same
+  // scan regardless of that setting, since pulling to refresh is an
+  // explicit ask.
+  //
+  // IMPORTANT: this used to run inside a plain `useEffect(fn, [])`, which
+  // only fires once per *component mount* — not once per app launch as the
+  // old comment here claimed. HomeScreen lives on a bottom-tab navigator, so
+  // React never remounts it just because the user backgrounds the app and
+  // reopens it later; on Android the JS process routinely stays alive for
+  // days. In practice that meant the very first open after installing an
+  // update ran the scan exactly once, and then automatic detection went
+  // silent for as long as the process kept running — indistinguishable from
+  // "SMS capture stopped working". Re-running this on every screen focus
+  // AND every foreground transition (below) fixes that; scanSmsForExpenses
+  // is idempotent (tracks already-scanned message ids and already-pending
+  // raw SMS) so calling it redundantly is harmless.
+  const runAutoScan = useCallback(async () => {
+    // Re-run category detection against anything already stuck as Pending
+    // (queued or already-accepted) using the current keyword lists — an
+    // app update that improves guessCategory() only affects *new* SMS
+    // otherwise, leaving the existing backlog stuck the way it was parsed.
+    const { expensesUpdated } = await reclassifyPendingSMS();
+    if (expensesUpdated > 0) loadData();
+
+    // Read fresh rather than relying on the `settings` state var, which may
+    // not have loaded yet the first time this runs.
+    const currentSettings = await getSettings();
+    if (currentSettings.smsAutoDetect === false) return;
+
+    await scanAndPromptSms();
+  }, [loadData, scanAndPromptSms]);
+
+  // Covers: first mount, and returning to the Home tab from another tab.
+  useFocusEffect(useCallback(() => {
+    runAutoScan();
+  }, [runAutoScan]));
+
+  // Covers: app backgrounded (lock screen, home button, app switcher) and
+  // then resumed — the scenario useFocusEffect alone can't see, since
+  // navigation focus doesn't change when the OS merely backgrounds the app.
   useEffect(() => {
-    (async () => {
-      // Re-run category detection against anything already stuck as Pending
-      // (queued or already-accepted) using the current keyword lists — an
-      // app update that improves guessCategory() only affects *new* SMS
-      // otherwise, leaving the existing backlog stuck the way it was parsed.
-      const { expensesUpdated } = await reclassifyPendingSMS();
-      if (expensesUpdated > 0) loadData();
-
-      // Read fresh rather than relying on the `settings` state var — this
-      // effect fires once on mount and shouldn't wait on that state's load.
-      const currentSettings = await getSettings();
-      if (currentSettings.smsAutoDetect === false) return;
-
-      await scanAndPromptSms();
-    })();
-  }, []);
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') runAutoScan();
+    });
+    return () => sub.remove();
+  }, [runAutoScan]);
 
   const { startDate, endDate } = getThisMonthRange();
 
@@ -396,7 +432,7 @@ export default function HomeScreen({ navigation }) {
                     </View>
                     <View style={styles.expInfo}>
                       <Text style={styles.expNote} numberOfLines={1}>
-                        {exp.note || cat.label}
+                        {toDisplayCase(exp.note) || cat.label}
                       </Text>
                       <Text style={styles.expDate}>{exp.date || ''}</Text>
                     </View>
@@ -438,7 +474,9 @@ function makeStyles(colors) {
       alignItems: 'center', justifyContent: 'center',
     },
     budgetCard: {
-      borderRadius: 20, padding: 20, marginBottom: 20,
+      borderRadius: 24, padding: 22, marginBottom: 22,
+      elevation: 4, shadowColor: '#000', shadowOpacity: 0.12,
+      shadowOffset: { width: 0, height: 6 }, shadowRadius: 12,
     },
     budgetRow: {
       flexDirection: 'row', justifyContent: 'space-between',
@@ -453,18 +491,20 @@ function makeStyles(colors) {
     budgetTrack: { height: 6, backgroundColor: 'rgba(255,255,255,0.25)', borderRadius: 3, overflow: 'hidden', marginTop: 14 },
     budgetFill: { height: 6, borderRadius: 3, backgroundColor: '#FFFFFF' },
     sectionTitle: {
-      fontSize: 16, fontWeight: '700', color: colors.textPrimary,
-      marginBottom: 10, marginTop: 4,
+      fontSize: 17, fontWeight: '800', color: colors.textPrimary,
+      marginBottom: 12, marginTop: 6, letterSpacing: -0.2,
     },
     sectionRow: {
       flexDirection: 'row', justifyContent: 'space-between',
-      alignItems: 'center', marginBottom: 10, marginTop: 4,
+      alignItems: 'center', marginBottom: 12, marginTop: 6,
     },
-    seeAll: { fontSize: 13, color: colors.primary, fontWeight: '600' },
+    seeAll: { fontSize: 13, color: colors.primary, fontWeight: '700' },
     dueCard: {
       flexDirection: 'row', alignItems: 'center',
-      backgroundColor: colors.card, borderRadius: 12, marginBottom: 8,
-      overflow: 'hidden', borderWidth: 1, borderColor: colors.border,
+      backgroundColor: colors.card, borderRadius: 16, marginBottom: 10,
+      overflow: 'hidden',
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
     },
     dueColorBar: { width: 4, alignSelf: 'stretch' },
     dueInfo: { flex: 1, padding: 12 },
@@ -473,30 +513,36 @@ function makeStyles(colors) {
     dueRight: { padding: 12, alignItems: 'flex-end' },
     dueAmount: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
     dueDays: { fontSize: 12, marginTop: 2, fontWeight: '600' },
-    categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
+    categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 18 },
     categoryChip: {
       flex: 1, minWidth: '45%', backgroundColor: colors.card,
-      borderRadius: 12, padding: 12, borderWidth: 1, borderColor: colors.border,
+      borderRadius: 16, padding: 14,
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
     },
     categoryIcon: {
-      width: 32, height: 32, borderRadius: 8,
-      alignItems: 'center', justifyContent: 'center', marginBottom: 6,
+      width: 36, height: 36, borderRadius: 11,
+      alignItems: 'center', justifyContent: 'center', marginBottom: 8,
     },
     categoryLabel: { fontSize: 12, color: colors.textSecondary, marginBottom: 2 },
-    categoryAmount: { fontSize: 15, fontWeight: '700' },
+    categoryAmount: { fontSize: 16, fontWeight: '800' },
     expenseRow: {
       flexDirection: 'row', alignItems: 'center',
-      backgroundColor: colors.card, borderRadius: 12, padding: 12,
-      borderWidth: 1, borderColor: colors.border, gap: 12,
+      backgroundColor: colors.card, borderRadius: 16, padding: 14,
+      gap: 12,
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
     },
-    expIcon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    expIcon: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
     expInfo: { flex: 1 },
-    expNote: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-    expDate: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-    expAmount: { fontSize: 15, fontWeight: '700' },
+    expNote: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+    expDate: { fontSize: 12, color: colors.textSecondary, marginTop: 3 },
+    expAmount: { fontSize: 16, fontWeight: '800' },
     emptyBox: {
       alignItems: 'center', backgroundColor: colors.card,
-      borderRadius: 16, padding: 32, borderWidth: 1, borderColor: colors.border,
+      borderRadius: 20, padding: 32,
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
     },
     emptyText: { fontSize: 16, color: colors.textSecondary, marginTop: 12, marginBottom: 16 },
   });

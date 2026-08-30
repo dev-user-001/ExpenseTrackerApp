@@ -18,7 +18,7 @@ import Constants from 'expo-constants';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import GradientButton from '../components/GradientButton';
-import { getSettings, saveSettings, exportAllData, importAllData, deleteAllData, SCHEMA_VERSION, getExpenses, getCreditCards, getTrips, getIncome } from '../utils/storage';
+import { getSettings, saveSettings, exportAllData, importAllData, deleteAllData, SCHEMA_VERSION, getExpenses, getCreditCards, getIncome } from '../utils/storage';
 import { encryptBackup, decryptBackup } from '../utils/crypto';
 import { scanSmsForExpenses } from '../utils/smsReader';
 import { getPendingSMSExpenses } from '../utils/smsParser';
@@ -52,7 +52,7 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
   const [monthlyBudget, setMonthlyBudget] = useState('');
   const [incomeTabEnabled, setIncomeTabEnabled] = useState(false);
   const [smsAutoDetect, setSmsAutoDetect] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [useAiSmsParsing, setUseAiSmsParsing] = useState(false);
 
   // Passphrase modal state
   const [ppModal, setPpModal] = useState(null); // { mode: 'export' | 'import', onConfirm }
@@ -67,6 +67,7 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
       setMonthlyBudget(s.monthlyBudget ? String(s.monthlyBudget) : '');
       setIncomeTabEnabled(!!s.incomeTabEnabled);
       setSmsAutoDetect(s.smsAutoDetect !== false);
+      setUseAiSmsParsing(!!s.useAiSmsParsing);
     } catch {}
   }, []);
 
@@ -74,25 +75,22 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
     loadSettings();
   }, [loadSettings]);
 
-  const handleSave = useCallback(async () => {
-    setSaving(true);
-    try {
-      const updated = {
-        ...(settings || {}),
-        userName: userName.trim(),
-        monthlyBudget: parseFloat(monthlyBudget) || 0,
-        incomeTabEnabled,
-        themeMode,
-      };
-      await saveSettings(updated);
-      if (onSettingsChange) onSettingsChange(updated);
-      Alert.alert('Saved', 'Settings saved successfully.');
-    } catch {
-      Alert.alert('Error', 'Failed to save settings.');
-    } finally {
-      setSaving(false);
-    }
-  }, [settings, userName, monthlyBudget, incomeTabEnabled, themeMode, onSettingsChange]);
+  // Persists one or more fields immediately (autosave on blur — no manual
+  // Save button). Reads the latest stored settings rather than trusting
+  // `settings` state, so a field's autosave can't clobber another field's
+  // autosave that landed a moment earlier.
+  const saveField = useCallback(
+    async (patch) => {
+      try {
+        const s = await getSettings();
+        const updated = { ...s, ...patch };
+        setSettings(updated);
+        await saveSettings(updated);
+        if (onSettingsChange) onSettingsChange(updated);
+      } catch {}
+    },
+    [onSettingsChange]
+  );
 
   const handleToggleIncomeTab = useCallback(
     async (val) => {
@@ -113,6 +111,23 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
       try {
         const s = await getSettings();
         s.smsAutoDetect = val;
+        await saveSettings(s);
+        if (onSettingsChange) onSettingsChange(s);
+      } catch {}
+    },
+    [onSettingsChange]
+  );
+
+  // Opt-in, default off (see DEFAULT_SETTINGS in storage.js). When on, SMS
+  // scanning tries Gemini/OpenRouter (using the user's own API keys) first
+  // and only falls back to the regex parser on failure/offline — see
+  // scanSmsForExpenses() in smsReader.js.
+  const handleToggleAiSmsParsing = useCallback(
+    async (val) => {
+      setUseAiSmsParsing(val);
+      try {
+        const s = await getSettings();
+        s.useAiSmsParsing = val;
         await saveSettings(s);
         if (onSettingsChange) onSettingsChange(s);
       } catch {}
@@ -167,10 +182,9 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
   // file instead of from memory.
   const handleExportDiagnostics = useCallback(async () => {
     try {
-      const [expenses, cards, trips, income, logText] = await Promise.all([
+      const [expenses, cards, income, logText] = await Promise.all([
         getExpenses().catch(() => []),
         getCreditCards().catch(() => []),
-        getTrips().catch(() => []),
         getIncome().catch(() => []),
         formatLogsForExport(),
       ]);
@@ -186,7 +200,6 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
         'Data counts:',
         `  Expenses: ${expenses.length}`,
         `  Credit cards: ${cards.length}`,
-        `  Trips: ${trips.length}`,
         `  Income entries: ${income.length}`,
         '',
         `── Recent events (last ${Math.min(300, logText.split('\n').length)} lines) ──`,
@@ -321,13 +334,6 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
 
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Settings</Text>
-        <GradientButton
-          label={saving ? 'Saving…' : 'Save'}
-          onPress={handleSave}
-          loading={saving}
-          fullWidth={false}
-          compact
-        />
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -337,11 +343,13 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
         <View style={styles.card}>
           <FieldRow label="Your Name" colors={colors}>
             <TextInput style={styles.input} value={userName} onChangeText={setUserName}
+              onBlur={() => saveField({ userName: userName.trim() })}
               placeholder="Enter your name" placeholderTextColor={colors.textMuted} />
           </FieldRow>
           <Divider colors={colors} />
           <FieldRow label="Monthly Budget (₹)" colors={colors}>
             <TextInput style={styles.input} value={monthlyBudget} onChangeText={setMonthlyBudget}
+              onBlur={() => saveField({ monthlyBudget: parseFloat(monthlyBudget) || 0 })}
               placeholder="e.g. 30000" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" />
           </FieldRow>
         </View>
@@ -399,6 +407,9 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
           <Divider colors={colors} />
           <ToggleRow label="SMS Auto-Detect" sublabel="Scan bank SMS for new spends automatically on app open"
             value={smsAutoDetect} onValueChange={handleToggleSmsAutoDetect} colors={colors} />
+          <Divider colors={colors} />
+          <ToggleRow label="Use AI to Detect Expenses from Messages"
+            value={useAiSmsParsing} onValueChange={handleToggleAiSmsParsing} colors={colors} />
           <Divider colors={colors} />
           <TouchableOpacity style={styles.actionRow} onPress={handleScanSms} activeOpacity={0.7}>
             <View style={[styles.actionIcon, { backgroundColor: `${colors.primary}22` }]}>

@@ -6,15 +6,15 @@ import { DARK_COLORS, LIGHT_COLORS, DARK_GRADIENTS, LIGHT_GRADIENTS } from '../t
 const SETTINGS_KEY = '@settings';
 
 const ThemeContext = createContext({
-  colors: DARK_COLORS,
-  gradients: DARK_GRADIENTS,
-  themeMode: 'dark',
+  colors: LIGHT_COLORS,
+  gradients: LIGHT_GRADIENTS,
+  themeMode: 'light',
   setThemeMode: () => {},
 });
 
 export function ThemeProvider({ children }) {
   const systemScheme = useColorScheme(); // 'light' | 'dark' | null
-  const [themeMode, setThemeModeState] = useState('dark'); // 'dark' | 'light' | 'system'
+  const [themeMode, setThemeModeState] = useState('light'); // 'dark' | 'light' | 'system'
 
   // Load persisted themeMode on mount
   useEffect(() => {

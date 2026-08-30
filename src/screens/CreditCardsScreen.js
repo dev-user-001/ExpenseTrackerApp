@@ -307,11 +307,11 @@ function makeStyles(colors) {
     },
     summaryCard: {
       backgroundColor: colors.card,
-      borderRadius: 14,
-      padding: 16,
-      marginBottom: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderRadius: 18,
+      padding: 18,
+      marginBottom: 18,
+      elevation: 2, shadowColor: '#000', shadowOpacity: 0.08,
+      shadowOffset: { width: 0, height: 3 }, shadowRadius: 8,
     },
     summaryTitle: {
       fontSize: 13,
@@ -354,11 +354,11 @@ function makeStyles(colors) {
     },
     cardContainer: {
       backgroundColor: colors.card,
-      borderRadius: 16,
+      borderRadius: 20,
       marginBottom: 16,
       overflow: 'hidden',
-      borderWidth: 1,
-      borderColor: colors.border,
+      elevation: 3, shadowColor: '#000', shadowOpacity: 0.1,
+      shadowOffset: { width: 0, height: 4 }, shadowRadius: 10,
     },
     cardHeader: {
       padding: 16,

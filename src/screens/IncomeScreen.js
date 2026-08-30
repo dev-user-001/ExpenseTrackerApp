@@ -15,6 +15,15 @@ import { getIncome, deleteIncome } from '../utils/storage';
 import { formatCurrency } from '../theme';
 import TimeFilterBar from '../components/TimeFilterBar';
 
+// SMS-derived income entries could carry raw ALL-CAPS text — Title Case it
+// for display only, matching the same treatment used on the Expenses/Home
+// lists (manually-typed notes are left exactly as entered).
+function toDisplayCase(str) {
+  if (!str) return str;
+  if (str !== str.toUpperCase()) return str;
+  return str.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+}
+
 const INCOME_CATEGORIES = [
   { id: 'salary',     label: 'Salary',      icon: 'work',         color: '#66BB6A' },
   { id: 'freelance',  label: 'Freelance',   icon: 'laptop',       color: '#42A5F5' },
@@ -99,7 +108,7 @@ export default function IncomeScreen({ navigation }) {
           </View>
           <View style={styles.rowInfo}>
             <Text style={styles.rowNote} numberOfLines={1}>
-              {item.note || cat.label}
+              {toDisplayCase(item.note) || cat.label}
             </Text>
             <Text style={styles.rowMeta}>{cat.label} · {item.date || ''}</Text>
           </View>
@@ -167,24 +176,24 @@ function makeStyles(colors) {
       paddingBottom: 8,
     },
     summaryLabel: { fontSize: 13, color: colors.textSecondary },
-    summaryTotal: { fontSize: 16, fontWeight: '700' },
+    summaryTotal: { fontSize: 17, fontWeight: '800' },
     listContent: { paddingHorizontal: 16, paddingBottom: 20 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: colors.card,
-      borderRadius: 12,
-      padding: 12,
-      marginBottom: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderRadius: 16,
+      padding: 14,
+      marginBottom: 10,
       gap: 12,
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
     },
-    icon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    icon: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
     rowInfo: { flex: 1 },
-    rowNote: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-    rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-    rowAmount: { fontSize: 15, fontWeight: '700' },
+    rowNote: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+    rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 3 },
+    rowAmount: { fontSize: 16, fontWeight: '800' },
     empty: { alignItems: 'center', paddingTop: 60 },
     emptyText: { fontSize: 15, color: colors.textSecondary, marginTop: 12 },
     emptyHint: { fontSize: 12, color: colors.textMuted, marginTop: 6 },

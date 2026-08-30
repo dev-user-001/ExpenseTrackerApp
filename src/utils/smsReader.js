@@ -2,7 +2,9 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import SmsAndroid from 'react-native-get-sms-android';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { parseSMS, addPendingSMSExpense, getPendingSMSExpenses } from './smsParser';
-import { getMerchantCategory } from './storage';
+import { getMerchantCategory, getSettings } from './storage';
+import { logError } from './logger';
+import { parseSmsWithAI } from './aiSmsParser';
 
 const SCANNED_IDS_KEY = '@sms_scanned_ids';
 const MAX_TRACKED_IDS = 500;
@@ -58,23 +60,62 @@ export async function scanSmsForExpenses() {
   const pending = await getPendingSMSExpenses();
   const alreadyPendingRaw = new Set(pending.map((p) => p.rawSMS));
 
+  // AI parsing (direct calls to Gemini/OpenRouter using the user's own API
+  // keys) is opt-in and online-only. When it's off, or neither key has been
+  // set, behavior must be byte-for-byte identical to the plain regex path —
+  // this feature is strictly additive and must never be a regression risk
+  // to that path.
+  const settings = await getSettings();
+  const aiEnabled = !!(settings.useAiSmsParsing && (settings.geminiApiKey || settings.openrouterApiKey));
+
   let added = 0;
   for (const msg of messages) {
     const id = String(msg._id);
     if (scannedIds.has(id)) continue;
-    scannedIds.add(id);
 
-    const parsed = parseSMS(msg.body, msg.address, Number(msg.date) || null);
-    if (parsed && !alreadyPendingRaw.has(parsed.rawSMS)) {
-      // If the user has previously categorized this merchant/person,
-      // apply that instead of the generic keyword guess or Pending. VPA is
-      // checked first when present — more stable than the name text, which
-      // different SMS templates format differently for the same payee.
-      const learnedCategory = await getMerchantCategory(parsed.merchant, parsed.vpa);
-      if (learnedCategory) parsed.category = learnedCategory;
-      await addPendingSMSExpense(parsed);
-      alreadyPendingRaw.add(parsed.rawSMS);
-      added++;
+    // A single malformed/unexpected message must never abort the whole
+    // scan — without this, one bad row (near the top of the inbox, so hit
+    // on every run) would silently stop every message behind it from ever
+    // being scanned, indistinguishable from SMS detection "just stopping".
+    try {
+      const timestamp = Number(msg.date) || null;
+      // AI parse is tried first when enabled, but a null result (no
+      // network, timeout, bad response, or the AI decided it's not a
+      // genuine transaction) always falls through to the same offline
+      // regex parser used when the feature is off — that parser is the
+      // permanent safety net, online or not.
+      let parsed = null;
+      if (aiEnabled) {
+        parsed = await parseSmsWithAI(msg.body, msg.address, timestamp, settings.geminiApiKey, settings.openrouterApiKey);
+      }
+      if (!parsed) {
+        parsed = parseSMS(msg.body, msg.address, timestamp);
+      }
+      // Only mark an id permanently "scanned" once it's actually recognized
+      // as a transaction — a message neither parser recognizes (regex/AI
+      // format gap) is left retryable on every future scan instead of
+      // burned into scannedIds on the first miss. Previously ANY message
+      // got marked scanned on first sight regardless of outcome, so a
+      // genuine spend the parser didn't yet understand (e.g. a non-bank
+      // wallet/PPI sender format) was silently invisible forever, even
+      // after an app update taught the parser that format.
+      if (parsed) {
+        scannedIds.add(id);
+        if (!alreadyPendingRaw.has(parsed.rawSMS)) {
+          // If the user has previously categorized this merchant/person,
+          // apply that instead of the generic keyword guess or Pending. VPA is
+          // checked first when present — more stable than the name text, which
+          // different SMS templates format differently for the same payee.
+          const learnedCategory = await getMerchantCategory(parsed.merchant, parsed.vpa);
+          if (learnedCategory) parsed.category = learnedCategory;
+          await addPendingSMSExpense(parsed);
+          alreadyPendingRaw.add(parsed.rawSMS);
+          added++;
+        }
+      }
+    } catch (err) {
+      scannedIds.add(id); // don't re-throw on the same bad row every scan
+      logError('sms_scan', `Skipped one SMS after a parse error: ${err?.message || err}`, { sender: msg.address });
     }
   }
 

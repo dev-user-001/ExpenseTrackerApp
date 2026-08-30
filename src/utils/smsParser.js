@@ -194,7 +194,7 @@ function parseHDFCSms(rawSMS, sender, smsTimestampMs) {
     };
   }
 
-  logWarn('sms_parse', 'HDFC sender matched but no known HDFC format hit — message dropped (HDFC has no generic fallback)', rawSMS);
+  logWarn('sms_parse', 'HDFC sender matched but no known HDFC format hit — falling back to generic parser', rawSMS);
   return null;
 }
 
@@ -216,6 +216,37 @@ const KOTAK_SENDER_RE = /KOTAK/i;
 const PNB_SENDER_RE = /PNB/i;
 const UNIONBANK_SENDER_RE = /UNION\s*B|UNIONB|UBOI/i;
 const INDUSIND_SENDER_RE = /INDUS/i;
+
+// Amazon Pay ("Apay") wallet-balance debits — a real, completed spend, but
+// the QCAMZN sender header isn't in BANK_HEADER_CODES (Amazon Pay is a PPI
+// wallet, not a bank), so these never reach looksLikeBankSender()'s gate and
+// were silently dropped by every path in parseSMS(). Handled as its own
+// narrow, high-confidence pattern rather than loosening the bank-sender gate
+// broadly, which would risk matching unrelated wallet/telecom promo SMS.
+// "Payment of Rs 49.00 using Apay balance is successful at A.in. Updated
+// balance is Rs 37.00. If not u? Pls call ... - SMS via Pine Labs"
+const AMAZON_PAY_SENDER_RE = /QCAMZN/i;
+const AMAZON_PAY_SPEND_RE = /Payment of Rs\.?\s*([\d,]+(?:\.\d{1,2})?)\s+using Apay balance is successful at\s+([^.]+)\./i;
+
+function parseAmazonPaySms(rawSMS, sender, smsTimestampMs) {
+  const m = rawSMS.match(AMAZON_PAY_SPEND_RE);
+  if (!m) return null;
+  const amount = parseFloat(m[1].replace(/,/g, ''));
+  if (!amount) return null;
+  const merchant = m[2].trim();
+  return {
+    pendingId: `sms_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    amount,
+    merchant,
+    date: smsTimestampMs ? msToDateStr(smsTimestampMs) : getTodayString(),
+    time: smsTimestampMs ? msToTimeStr(smsTimestampMs) : null,
+    category: guessCategory(rawSMS + ' ' + merchant),
+    paymentMethod: 'upi',
+    rawSMS,
+    sender: sender || 'Unknown',
+    bank: 'Amazon Pay',
+  };
+}
 
 const MONTH_MAP = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 
@@ -515,7 +546,7 @@ function toDisplayCase(name) {
     .join(' ');
 }
 
-function resolveBankName(sender) {
+export function resolveBankName(sender) {
   const s = (sender || '').trim().toUpperCase();
   const curated = BANK_NAME_LOOKUP.find(([code]) => s.includes(code));
   if (curated) return curated[1];
@@ -540,6 +571,13 @@ const NON_GENUINE_RE = new RegExp(
     'minimum due', 'bill due', 'due date', 'auto-?debit reminder', 'standing instruction',
     'ecs return', '\\binvest\\b', 'mutual fund', '\\bsip of\\b', '\\bpolicy\\b',
     'insurance', 't&c apply', 'terms and conditions apply',
+    // Payment-due nudges ("pay X to avoid Y", "ignore if paid") mention an
+    // amount and a debit-shaped verb ("paid") but are reminders, not a
+    // completed transaction — without these, extending a generic fallback
+    // to a sender-verified bank (e.g. HDFC) risks re-capturing exactly this
+    // class of message as a phantom spend.
+    'overlimit', 'restore limit', 'negative impact', 'ignore if paid', 'ignore if already paid',
+    'seeking transaction confirmation', 'confirm txn', 'transaction check alert',
   ].join('|'),
   'i'
 );
@@ -689,7 +727,7 @@ function extractMerchant(text) {
 // PSP-suffix allowlist — worst case it just finds nothing (returns null),
 // it never blocks parsing.
 const VPA_RE = /\b[a-zA-Z0-9.\-_]{2,64}@[a-zA-Z][a-zA-Z0-9]{1,64}\b/;
-function extractVpa(text) {
+export function extractVpa(text) {
   const m = (text || '').match(VPA_RE);
   return m ? m[0].toLowerCase() : null;
 }
@@ -730,8 +768,11 @@ export function parseSMS(rawSMS, sender, smsTimestampMs) {
   if (!rawSMS) return null;
 
   let result = null;
+  const isHdfc = HDFC_SENDER_RE.test(sender || '') || HDFC_SENDER_RE.test(rawSMS);
 
-  if (HDFC_SENDER_RE.test(sender || '') || HDFC_SENDER_RE.test(rawSMS)) {
+  if (AMAZON_PAY_SENDER_RE.test(sender || '')) {
+    result = parseAmazonPaySms(rawSMS, sender, smsTimestampMs);
+  } else if (isHdfc) {
     result = parseHDFCSms(rawSMS, sender, smsTimestampMs);
   } else {
     // Each of these returns null on no match rather than being a dead end —
@@ -755,49 +796,56 @@ export function parseSMS(rawSMS, sender, smsTimestampMs) {
     } else if (INDUSIND_SENDER_RE.test(senderUpper)) {
       result = parseIndusIndSms(rawSMS, sender, smsTimestampMs);
     }
+  }
 
-    if (!result) {
-      // Generic (any other bank, or one of the banks above with an
-      // unmatched format) path has no per-bank template to lean on, so it
-      // must pass both gates: a recognizable bank sender, and no promo/OTP/
-      // reminder/failed-transaction phrasing anywhere in the message.
-      if (!looksLikeBankSender(sender)) return null;
-      if (NON_GENUINE_RE.test(rawSMS)) return null;
-      // Past this point the sender is a real bank and the message isn't an
-      // OTP/promo/reminder — a rejection from here on is worth surfacing,
-      // since it likely means a genuine transaction got dropped rather than
-      // correctly filtered.
-      if (!isDebitSMS(rawSMS)) {
-        logWarn('sms_parse', `${resolveBankName(sender)}: recognized bank sender, but no debit keyword found — not treated as a spend`, rawSMS);
-        return null;
-      }
-
-      const amount = extractAmount(rawSMS);
-      if (!amount) {
-        logWarn('sms_parse', `${resolveBankName(sender)}: looked like a debit but no amount could be extracted`, rawSMS);
-        return null;
-      }
-
-      const merchant = extractMerchant(rawSMS);
-      const category = guessCategory(rawSMS + ' ' + (merchant || ''));
-      // Card debits explicitly say "card"; everything else on a bank sender
-      // is typically UPI in India, which is why this checks for "card" first.
-      const paymentMethod = /\bcard\b/i.test(rawSMS) ? 'credit' : 'upi';
-      logInfo('sms_parse', `${resolveBankName(sender)}: parsed (generic) ${paymentMethod} ₹${amount} → ${merchant}`, { category });
-
-      result = {
-        pendingId: `sms_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        amount,
-        merchant,
-        date: smsTimestampMs ? msToDateStr(smsTimestampMs) : getTodayString(),
-        time: smsTimestampMs ? msToTimeStr(smsTimestampMs) : null,
-        category,
-        paymentMethod,
-        rawSMS,
-        sender: sender || 'Unknown',
-        bank: resolveBankName(sender),
-      };
+  if (!result) {
+    // Generic path (any other bank, HDFC with an unmatched format, or one of
+    // the named banks above with an unmatched format) has no per-bank
+    // template to lean on, so it must pass both gates: a recognizable bank
+    // sender, and no promo/OTP/reminder/failed-transaction phrasing anywhere
+    // in the message. HDFC already proved itself a real bank sender via
+    // HDFC_SENDER_RE above (a stricter, dedicated check), so it doesn't need
+    // to also pass looksLikeBankSender's more generic sender-shape test —
+    // requiring that too previously left HDFC with *no* fallback at all,
+    // meaning any drift in HDFC's own wording just silently dropped the
+    // message instead of degrading to best-effort parsing like every other
+    // bank already does.
+    if (!isHdfc && !looksLikeBankSender(sender)) return null;
+    if (NON_GENUINE_RE.test(rawSMS)) return null;
+    // Past this point the sender is a real bank and the message isn't an
+    // OTP/promo/reminder — a rejection from here on is worth surfacing,
+    // since it likely means a genuine transaction got dropped rather than
+    // correctly filtered.
+    if (!isDebitSMS(rawSMS)) {
+      logWarn('sms_parse', `${resolveBankName(sender)}: recognized bank sender, but no debit keyword found — not treated as a spend`, rawSMS);
+      return null;
     }
+
+    const amount = extractAmount(rawSMS);
+    if (!amount) {
+      logWarn('sms_parse', `${resolveBankName(sender)}: looked like a debit but no amount could be extracted`, rawSMS);
+      return null;
+    }
+
+    const merchant = extractMerchant(rawSMS);
+    const category = guessCategory(rawSMS + ' ' + (merchant || ''));
+    // Card debits explicitly say "card"; everything else on a bank sender
+    // is typically UPI in India, which is why this checks for "card" first.
+    const paymentMethod = /\bcard\b/i.test(rawSMS) ? 'credit' : 'upi';
+    logInfo('sms_parse', `${resolveBankName(sender)}: parsed (generic) ${paymentMethod} ₹${amount} → ${merchant}`, { category });
+
+    result = {
+      pendingId: `sms_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      amount,
+      merchant,
+      date: smsTimestampMs ? msToDateStr(smsTimestampMs) : getTodayString(),
+      time: smsTimestampMs ? msToTimeStr(smsTimestampMs) : null,
+      category,
+      paymentMethod,
+      rawSMS,
+      sender: sender || 'Unknown',
+      bank: resolveBankName(sender),
+    };
   }
 
   // UPI VPA (e.g. "9876543210@ybl", "merchant@okhdfcbank") is a far more

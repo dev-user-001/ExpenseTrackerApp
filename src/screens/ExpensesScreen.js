@@ -23,6 +23,16 @@ import SwipeableRow from '../components/SwipeableRow';
 import { formatTimeDisplay } from '../components/TimePicker';
 import ScrollEdgeFade from '../components/ScrollEdgeFade';
 
+// SMS-derived expenses often carry raw ALL-CAPS payee text as their note
+// (e.g. "VEERANARAYANA TI") — Title Case it for display only, without
+// touching manually-typed notes (which are left exactly as entered since
+// they won't match the all-caps check).
+function toDisplayCase(str) {
+  if (!str) return str;
+  if (str !== str.toUpperCase()) return str;
+  return str.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+}
+
 const MANUAL_BANK = 'Manual / Cash';
 const UNKNOWN_BANK = 'Unknown Bank';
 // Only expenses actually typed in by hand belong in "Manual / Cash" —
@@ -196,7 +206,7 @@ export default function ExpensesScreen({ navigation }) {
             </View>
             <View style={styles.rowInfo}>
               <Text style={styles.rowNote} numberOfLines={1}>
-                {item.note || cat.label}
+                {toDisplayCase(item.note) || cat.label}
               </Text>
               <Text style={styles.rowMeta}>
                 {cat.label}{item.bank ? ` · ${item.bank}` : ''}
@@ -427,14 +437,16 @@ function makeStyles(colors) {
     },
     iconBtn: {
       width: 40, height: 40, borderRadius: 20,
-      backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border,
+      backgroundColor: colors.card,
       alignItems: 'center', justifyContent: 'center',
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 1 }, shadowRadius: 4,
     },
     dayHeader: {
       flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-      paddingVertical: 6, paddingHorizontal: 2, marginTop: 8, marginBottom: 4,
+      paddingVertical: 8, paddingHorizontal: 2, marginTop: 10, marginBottom: 6,
     },
-    dayHeaderLabel: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
+    dayHeaderLabel: { fontSize: 13, fontWeight: '800', color: colors.textSecondary, textTransform: 'uppercase', letterSpacing: 0.4 },
     dayHeaderTotal: { fontSize: 13, fontWeight: '700' },
     bankTabsWrap: {
       position: 'relative',
@@ -453,45 +465,44 @@ function makeStyles(colors) {
       alignItems: 'center',
     },
     bankTab: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
-      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: 22,
       backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.border,
       justifyContent: 'center',
     },
     bankTabText: {
       lineHeight: 16,
-      fontSize: 12,
+      fontSize: 12.5,
       color: colors.textSecondary,
-      fontWeight: '500',
+      fontWeight: '600',
     },
     summary: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
       paddingHorizontal: 16,
-      paddingBottom: 8,
+      paddingBottom: 10,
+      paddingTop: 2,
     },
     summaryLabel: { fontSize: 13, color: colors.textSecondary },
-    summaryTotal: { fontSize: 16, fontWeight: '700' },
+    summaryTotal: { fontSize: 17, fontWeight: '800' },
     listContent: { paddingHorizontal: 16, paddingBottom: 20 },
     row: {
       flexDirection: 'row',
       alignItems: 'center',
       backgroundColor: colors.card,
-      borderRadius: 12,
-      padding: 12,
-      borderWidth: 1,
-      borderColor: colors.border,
+      borderRadius: 16,
+      padding: 14,
       gap: 12,
+      elevation: 1, shadowColor: '#000', shadowOpacity: 0.06,
+      shadowOffset: { width: 0, height: 2 }, shadowRadius: 6,
     },
-    icon: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+    icon: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
     rowInfo: { flex: 1 },
-    rowNote: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
-    rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
-    rowAmount: { fontSize: 15, fontWeight: '700' },
+    rowNote: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+    rowMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 3 },
+    rowAmount: { fontSize: 16, fontWeight: '800' },
     empty: { alignItems: 'center', paddingTop: 60 },
     emptyText: { fontSize: 15, color: colors.textSecondary, marginTop: 12 },
   });
