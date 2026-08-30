@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BANK_HEADER_CODES } from './bankHeaderCodes';
-import { getExpenses, saveExpense } from './storage';
 import { logInfo, logWarn } from './logger';
 
 const PENDING_SMS_KEY = '@pending_sms_expenses';
@@ -680,7 +679,7 @@ const UTILITIES_KEYWORDS = [
   'airtel xstream', 'jio fiber', 'excitel', 'spectra', 'you broadband',
 ];
 
-function guessCategory(text) {
+export function guessCategory(text) {
   const lower = text.toLowerCase();
   if (FOOD_KEYWORDS.some((k) => lower.includes(k))) return 'food';
   if (PETROL_KEYWORDS.some((k) => lower.includes(k))) return 'petrol';
@@ -859,46 +858,3 @@ export function parseSMS(rawSMS, sender, smsTimestampMs) {
   return result;
 }
 
-// ─── Retroactive Reclassification ──────────────────────────────────────────
-// guessCategory()'s keyword lists get expanded over time (e.g. adding
-// EDUCATION_KEYWORDS), but that only changes what *new* SMS get classified
-// as going forward — it doesn't touch items already sitting in the Pending
-// queue or already-accepted expenses that were parsed before the keywords
-// existed. This re-runs the current guessCategory() against both, so app
-// updates that improve detection actually fix the backlog instead of only
-// helping new transactions. Returns { queueUpdated, expensesUpdated }.
-export async function reclassifyPendingSMS() {
-  let queueUpdated = 0;
-  try {
-    const queue = await getPendingSMSExpenses();
-    const updatedQueue = queue.map((item) => {
-      if (item.category !== 'pending') return item;
-      const newCategory = guessCategory(`${item.rawSMS || ''} ${item.merchant || ''}`);
-      if (newCategory === 'pending') return item;
-      queueUpdated++;
-      return { ...item, category: newCategory };
-    });
-    if (queueUpdated > 0) {
-      await AsyncStorage.setItem(PENDING_SMS_KEY, JSON.stringify(updatedQueue));
-    }
-  } catch {
-    // leave queue as-is on failure
-  }
-
-  let expensesUpdated = 0;
-  try {
-    const expenses = await getExpenses();
-    const toFix = expenses.filter((e) => e.source === 'sms' && e.category === 'pending');
-    for (const e of toFix) {
-      const newCategory = guessCategory(e.merchant || '');
-      if (newCategory !== 'pending') {
-        await saveExpense({ ...e, category: newCategory });
-        expensesUpdated++;
-      }
-    }
-  } catch {
-    // leave already-saved expenses as-is on failure
-  }
-
-  return { queueUpdated, expensesUpdated };
-}

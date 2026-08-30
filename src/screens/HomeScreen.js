@@ -15,8 +15,8 @@ import {
   getLastCardDueAlertDate, setLastCardDueAlertDate,
 } from '../utils/storage';
 import { formatCurrency, getDaysUntilDue, getTodayString, CARD_GRADIENTS } from '../theme';
-import { scanSmsForExpenses } from '../utils/smsReader';
-import { reclassifyPendingSMS, getPendingSMSExpenses } from '../utils/smsParser';
+import { scanSmsForExpenses, reclassifyPendingSMS } from '../utils/smsReader';
+import { getPendingSMSExpenses } from '../utils/smsParser';
 
 // Same "due soon" threshold the Upcoming Card Dues section uses for its
 // warning color, so the popup and the list agree on what counts as urgent.

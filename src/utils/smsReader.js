@@ -1,8 +1,8 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import SmsAndroid from 'react-native-get-sms-android';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { parseSMS, addPendingSMSExpense, getPendingSMSExpenses } from './smsParser';
-import { getMerchantCategory, getSettings } from './storage';
+import { parseSMS, addPendingSMSExpense, getPendingSMSExpenses, updatePendingSMSExpense, guessCategory } from './smsParser';
+import { getMerchantCategory, getSettings, getExpenses, saveExpense } from './storage';
 import { logError } from './logger';
 import { parseSmsWithAI } from './aiSmsParser';
 
@@ -102,10 +102,20 @@ export async function scanSmsForExpenses() {
       if (parsed) {
         scannedIds.add(id);
         if (!alreadyPendingRaw.has(parsed.rawSMS)) {
+          // Category auto-guessing (the offline keyword match inside
+          // parseSMS/parseAmazonPaySms etc.) is only trusted when AI parsing
+          // is turned on — with it off, every new SMS lands as "Pending"
+          // instead of a keyword guess, unless a learned merchant mapping
+          // below overrides it. This is a deliberate product choice: the
+          // keyword guess is opt-in behavior tied to the AI toggle, not a
+          // baseline feature.
+          if (!aiEnabled) parsed.category = 'pending';
           // If the user has previously categorized this merchant/person,
           // apply that instead of the generic keyword guess or Pending. VPA is
           // checked first when present — more stable than the name text, which
           // different SMS templates format differently for the same payee.
+          // This always applies, AI on or off — it's a rule the user taught
+          // explicitly, not a guess.
           const learnedCategory = await getMerchantCategory(parsed.merchant, parsed.vpa);
           if (learnedCategory) parsed.category = learnedCategory;
           await addPendingSMSExpense(parsed);
@@ -121,4 +131,65 @@ export async function scanSmsForExpenses() {
 
   await saveScannedIds(scannedIds);
   return { ok: true, added, scanned: messages.length };
+}
+
+// ─── Retroactive Reclassification ──────────────────────────────────────────
+// Category guessing (keyword or AI) is opt-in behavior tied to the "Use AI
+// to Detect Expenses from Messages" toggle — with it off, this is a no-op,
+// so existing "Pending" items are left alone rather than retroactively
+// keyword-guessed. With it on, every still-"Pending" item in the review
+// queue is re-run through the same AI-then-keyword-fallback path scanning
+// uses, so turning AI on retroactively fixes the backlog, not just new SMS
+// going forward. Already-accepted expenses (in the main list, not the
+// pending queue) only ever get the keyword fallback, never AI — accepting
+// a pending item doesn't carry its rawSMS/sender over (see handleAccept in
+// SMSReviewScreen.js), and the AI prompt needs the original SMS text to
+// work from, not just a bare merchant name.
+export async function reclassifyPendingSMS() {
+  const settings = await getSettings();
+  if (!settings.useAiSmsParsing) return { queueUpdated: 0, expensesUpdated: 0 };
+  const aiReady = !!(settings.geminiApiKey || settings.openrouterApiKey);
+
+  async function guessCategoryFor(rawSMS, sender, merchant) {
+    if (aiReady && rawSMS) {
+      try {
+        const aiResult = await parseSmsWithAI(rawSMS, sender, null, settings.geminiApiKey, settings.openrouterApiKey);
+        if (aiResult?.category && aiResult.category !== 'pending') return aiResult.category;
+      } catch {
+        // fall through to the offline keyword guess below
+      }
+    }
+    return guessCategory(`${rawSMS || ''} ${merchant || ''}`);
+  }
+
+  let queueUpdated = 0;
+  try {
+    const queue = await getPendingSMSExpenses();
+    for (const item of queue) {
+      if (item.category !== 'pending') continue;
+      const newCategory = await guessCategoryFor(item.rawSMS, item.sender, item.merchant);
+      if (newCategory === 'pending') continue;
+      await updatePendingSMSExpense(item.pendingId, { category: newCategory });
+      queueUpdated++;
+    }
+  } catch {
+    // leave queue as-is on failure
+  }
+
+  let expensesUpdated = 0;
+  try {
+    const expenses = await getExpenses();
+    const toFix = expenses.filter((e) => e.source === 'sms' && e.category === 'pending');
+    for (const e of toFix) {
+      const newCategory = guessCategory(e.merchant || '');
+      if (newCategory !== 'pending') {
+        await saveExpense({ ...e, category: newCategory });
+        expensesUpdated++;
+      }
+    }
+  } catch {
+    // leave already-saved expenses as-is on failure
+  }
+
+  return { queueUpdated, expensesUpdated };
 }
