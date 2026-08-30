@@ -32,6 +32,9 @@ const THEME_OPTIONS = [
 
 const APP_FEATURES = [
   { icon: 'receipt-long',          label: 'Expense Tracking',       desc: 'Add, edit & delete expenses with notes' },
+  { icon: 'sms',                   label: 'Bank SMS Auto-Detect',   desc: 'Finds spends from bank SMS automatically — review before they\'re added' },
+  { icon: 'auto-awesome',          label: 'Auto Category Detection', desc: 'Recognizes hundreds of known merchants and sorts spends on its own' },
+  { icon: 'school',                label: 'Learned Categories',     desc: 'Categorize a merchant once — it\'s remembered for every future spend' },
   { icon: 'label',                 label: 'Custom Categories',      desc: 'Create your own with icon & color' },
   { icon: 'credit-card',           label: 'Credit Card Manager',    desc: 'Billing cycles, outstanding & due dates' },
   { icon: 'dashboard',             label: 'Smart Dashboard',        desc: 'Configurable metric cards at a glance' },
@@ -378,32 +381,6 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
         <View style={styles.card}>
           <ToggleRow label="Income Tab" sublabel="Show income tracking in navigation"
             value={incomeTabEnabled} onValueChange={handleToggleIncomeTab} colors={colors} />
-        </View>
-
-        {/* Data Management */}
-        <SectionHeader title="Data Management" colors={colors} />
-        <View style={styles.card}>
-          <TouchableOpacity style={styles.actionRow} onPress={handleExport} activeOpacity={0.7}>
-            <View style={[styles.actionIcon, { backgroundColor: `${colors.primary}22` }]}>
-              <MaterialIcons name="upload" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.actionText}>
-              <Text style={styles.actionTitle}>Export Backup</Text>
-              <Text style={styles.actionSubtitle}>Share data · optional passphrase encryption</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
-          </TouchableOpacity>
-          <Divider colors={colors} />
-          <TouchableOpacity style={styles.actionRow} onPress={handleImport} activeOpacity={0.7}>
-            <View style={[styles.actionIcon, { backgroundColor: `${colors.success}22` }]}>
-              <MaterialIcons name="download" size={20} color={colors.success} />
-            </View>
-            <View style={styles.actionText}>
-              <Text style={styles.actionTitle}>Import Backup</Text>
-              <Text style={styles.actionSubtitle}>Restore from plain or encrypted backup</Text>
-            </View>
-            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
-          </TouchableOpacity>
           <Divider colors={colors} />
           <ToggleRow label="SMS Auto-Detect" sublabel="Scan bank SMS for new spends automatically on app open"
             value={smsAutoDetect} onValueChange={handleToggleSmsAutoDetect} colors={colors} />
@@ -429,6 +406,32 @@ export default function SettingsScreen({ navigation, onSettingsChange }) {
             <View style={styles.actionText}>
               <Text style={styles.actionTitle}>Learned Categories</Text>
               <Text style={styles.actionSubtitle}>Manage the merchants the app auto-categorizes for you</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Data Management */}
+        <SectionHeader title="Data Management" colors={colors} />
+        <View style={styles.card}>
+          <TouchableOpacity style={styles.actionRow} onPress={handleExport} activeOpacity={0.7}>
+            <View style={[styles.actionIcon, { backgroundColor: `${colors.primary}22` }]}>
+              <MaterialIcons name="upload" size={20} color={colors.primary} />
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>Export Backup</Text>
+              <Text style={styles.actionSubtitle}>Share data · optional passphrase encryption</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
+          </TouchableOpacity>
+          <Divider colors={colors} />
+          <TouchableOpacity style={styles.actionRow} onPress={handleImport} activeOpacity={0.7}>
+            <View style={[styles.actionIcon, { backgroundColor: `${colors.success}22` }]}>
+              <MaterialIcons name="download" size={20} color={colors.success} />
+            </View>
+            <View style={styles.actionText}>
+              <Text style={styles.actionTitle}>Import Backup</Text>
+              <Text style={styles.actionSubtitle}>Restore from plain or encrypted backup</Text>
             </View>
             <MaterialIcons name="chevron-right" size={20} color={colors.textMuted} />
           </TouchableOpacity>
